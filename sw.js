@@ -1,6 +1,6 @@
 // CCSE 암기 — 서비스 워커. 앱 파일과 data.enc를 설치할 때 한꺼번에 캐시하고 캐시에서 먼저 준다.
 // 배포할 때마다 VERSION을 올린다(파일이 하나라도 바뀌면, data.enc만 바뀌어도). 버전은 여기 한 곳에서만 관리한다.
-const VERSION = '2026.12.10-1';
+const VERSION = '2026.12.10-2';
 // 같은 주소(github.io)의 다른 앱과 Cache Storage를 같이 쓴다. 이 앱의 캐시는 머리말로 가려 만들고 지운다.
 // 머리말은 exam.js의 prefix와 같게 적는다(서비스 워커는 모듈이 아니라 exam.js를 읽지 못한다).
 const PREFIX = 'ccse-';
