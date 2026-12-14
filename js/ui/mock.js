@@ -7,6 +7,7 @@ import { bodyHTML } from './qview.js';
 import { openSheet, confirmSheet, closeSheets, toast } from './sheet.js';
 import { drawResult, mockName, limitText } from './mockresult.js';
 import { EXAM, storageKey } from '../exam.js';
+import { syncSoon } from './devsync.js';
 
 export const ready = true;
 
@@ -387,6 +388,7 @@ function finish() {
     return;
   }
   showResult(r);
+  syncSoon(); // 기기 연동을 켜 둔 경우 채점한 기록을 곧 맞춘다
 }
 
 function showResult(r) {
