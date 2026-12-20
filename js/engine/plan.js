@@ -83,7 +83,7 @@ export function guideOf(state, day, unseen = 0) {
       return unseen > 0 ? `남은 새 문항 ${unseen}개 먼저 · ${mocks}` : `복습과 약점 연습 · ${mocks}`;
     case 'mock': {
       const v = mockVariantOf(sc, day);
-      const head = v ? `오늘은 모의고사 ${v}와 오답 복습` : '복습과 약점 연습';
+      const head = v ? `복습 이어 가기 · 모의고사 ${v}는 원할 때` : '복습과 약점 연습';
       // 마감까지 못 본 새 문항은 모의고사 A 날까지 따라잡는다(quotaFor).
       return unseen > 0 && day <= sc.mockA ? `${head} · 남은 새 문항 ${unseen}개` : head;
     }
