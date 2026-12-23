@@ -11,7 +11,7 @@ const SIZES = [10, 20, 30, 40];
 const CELL = { mastered: 'k', box1: 'l', box2: 'l', box3: 'l', relearn: 'm' };
 const MODE_LABEL = {
   leech: '자주 틀리는 문항', topic: '약한 주제', todayWrong: '오늘 틀린 문항', starred: '별표한 문항',
-  final: '최종 점검', quick: '전체 빠른 확인', warmup: '워밍업', mockWrong: '모의고사 오답',
+  final: '최종 점검', quick: '전체 빠른 확인', warmup: '워밍업', mockWrong: '모의고사 오답', more: '더 풀기',
 };
 const DAY = 86400000;
 
@@ -96,8 +96,8 @@ function banners(t) {
   return out;
 }
 
-// 오늘의 주 학습은 엔진이 정한다(main.mode): 평소 '오늘 할 일', 시험 전날 '최종 점검', 당일 '워밍업'.
-const MAIN_TITLE = { today: '오늘 할 일', final: '최종 점검', warmup: '워밍업' };
+// 오늘의 주 학습은 엔진이 정한다(main.mode): 평소와 시험 당일 '오늘 할 일', 시험 전날 '최종 점검'.
+const MAIN_TITLE = { today: '오늘 할 일', final: '최종 점검' };
 
 function todayFoot(t) {
   // 공부 시작 전에도 새 문항을 미리 풀 수 있다(푼 것은 실제 학습으로 친다). 이름만 '미리 풀기'로 바꾼다.
@@ -144,7 +144,8 @@ function startArea(t) {
   const opt = t.sizes.find((s) => s.size === size);
   const cta = opt && opt.count > 0
     ? html`<button class="cta" type="button" data-act="start">${opt.count}문항 시작<small>약 ${opt.minutes}분</small></button>`
-    : html`<button class="cta" type="button" data-act="start" aria-disabled="true">${t.goalMet ? '오늘 할 일을 다 했어요' : '지금 낼 문항이 없어요'}</button>`;
+    // 오늘 할 일을 마쳤으면 막지 않고 [더 풀기]로 계속 푼다(CCSA와 같게, 12-23 사용자 요청).
+    : html`<button class="cta" type="button" data-act="more">더 풀기 ${size}문항<small>안 푼 · 자주 틀린 문항부터</small></button>`;
   // 모의고사는 권하기만 한다(첫 버튼은 늘 문항 풀기). 누르면 바로 모의고사 · 오답 복습으로 간다.
   const alt = !step ? '' : step.take
     ? html`<button class="btn-text" type="button" data-act="mock">모의고사 ${step.take} 보기${mockLen(step.take)}</button>`
@@ -208,7 +209,7 @@ export function render({ animate = false } = {}) {
 
 // 모의고사로 가는 줄. 실전 단계(D-3 · D-2)에는 그날 치를 모의고사를 알려 준다.
 function extraRows(t) {
-  if (!nav.mockReady || t.phase === 'after' || t.phase === 'examDay') return '';
+  if (!nav.mockReady) return '';
   const m = t.mockToday;
   const done = ctx.engine.mockResults().length;
   let sub = done ? `지난 결과 ${done}회 · 시험처럼 시간 재고 풀기` : '시험처럼 시간 재고 풀기';
@@ -256,6 +257,7 @@ function onClick(e) {
   const eng = ctx.engine;
   switch (b.dataset.act) {
     case 'start': nav.startSession({ mode: ctx.engine.today().main.mode, size }); break;
+    case 'more': nav.startSession({ mode: 'more', size }); break;
     case 'resume': nav.resumeSession(); break;
     case 'discard': eng.discardSession(); render(); break;
     case 'plate': nav.tab('browse', { view: 'plate' }); break;

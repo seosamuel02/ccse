@@ -83,14 +83,15 @@ export function guideOf(state, day, unseen = 0) {
       return unseen > 0 ? `남은 새 문항 ${unseen}개 먼저 · ${mocks}` : `복습과 약점 연습 · ${mocks}`;
     case 'mock': {
       const v = mockVariantOf(sc, day);
-      const head = v ? `복습 이어 가기 · 모의고사 ${v}는 원할 때` : '복습과 약점 연습';
-      // 마감까지 못 본 새 문항은 모의고사 A 날까지 따라잡는다(quotaFor).
-      return unseen > 0 && day <= sc.mockA ? `${head} · 남은 새 문항 ${unseen}개` : head;
+      const head = unseen > 0 ? `남은 새 문항 ${unseen}개 먼저` : v ? '복습 이어 가기' : '복습과 약점 연습';
+      return v ? `${head} · 모의고사 ${v}는 원할 때` : head;
     }
     case 'final':
       return '오늘은 최종 점검';
     case 'examDay':
-      return `오전 워밍업 ${WARMUP_MAX}문항 이하 · 시험 전에는 앱을 닫아요`;
+      return unseen > 0
+        ? `남은 새 문항 ${unseen}개 먼저 · 워밍업은 약점 탭에`
+        : `오전 워밍업 ${WARMUP_MAX}문항 이하(약점 탭) · 시험 전에는 앱을 닫아요`;
     default:
       return '시험일이 지났어요';
   }
@@ -141,8 +142,9 @@ export function dayShare(core, sc, day) {
 
 // 하루 기본 할당(앞당김 · '신규 n개 더' 빼고). remaining = 그날을 시작할 때 남아 있던 새 문항 수.
 //   공부 시작일 ~ 마감: 남은 수를 마감까지의 날에 나눈 그날 몫(반나절인 날은 반 몫, 쉬는 날은 0)
-//   마감 뒤 ~ 모의고사 A 날: 밀린 새 문항 따라잡기(하루 40개)
-//   그 밖(시작 전 · 모의고사 B 날부터): 0
+//   마감 뒤 ~ 최종 점검 전날: 밀린 새 문항 따라잡기(하루 40개)
+//   최종 점검 날 · 시험 날: 남은 것 모두(CCSA에서 12-22에 정한 것과 같게, 12-23 사용자 요청)
+//   그 밖(시작 전 · 시험 뒤): 0
 export function baseQuota(core, sc, day, remaining) {
   const share = dayShare(core, sc, day);
   let base = 0;
@@ -151,20 +153,26 @@ export function baseQuota(core, sc, day, remaining) {
     for (let d = day; d <= sc.intakeEnd; d++) total += dayShare(core, sc, d);
     // 0.5 같은 몫을 곱하고 나눌 때 생기는 부동소수 오차로 1이 더 붙지 않게 조금 깎고 올림한다.
     base = Math.ceil((remaining * share) / total - 1e-9);
-  } else if (day > sc.intakeEnd && day <= sc.mockA && day >= sc.start && !isRestDay(core.state, day)) {
-    base = Math.min(remaining, CATCHUP_PER_DAY);
+  } else if (day > sc.intakeEnd && day <= sc.exam && day >= sc.start && !isRestDay(core.state, day)) {
+    base = day >= sc.final ? remaining : Math.min(remaining, CATCHUP_PER_DAY);
   }
-  return Math.min(base, core.state.settings.newCapPerDay);
+  return Math.min(base, capOf(core, sc, day, remaining));
+}
+
+// 하루 신규 상한. 모의고사 B 날(D-2)부터 시험 날까지는 남은 새 문항을 원하는 만큼 볼 수 있게 남은 수까지 연다.
+export function capOf(core, sc, day, remaining) {
+  const cap = core.state.settings.newCapPerDay;
+  return day >= sc.mockB && day <= sc.exam ? Math.max(cap, remaining) : cap;
 }
 
 // 하루 신규 할당량(learn_spec 4.1). 매일 다시 계산하므로 하루를 쉬면 남은 날에 나뉜다.
 export function quotaFor(core, scan) {
   const { state, day } = core;
   const sc = scheduleOf(state);
-  const cap = state.settings.newCapPerDay;
   const rest = isRestDay(state, day);
   // 오늘을 시작할 때 남아 있던 새 문항 수. 하루 중에 값이 변하지 않게 오늘 넣은 것을 더해 계산한다.
   const startRemaining = scan.unseen.length + scan.introduced;
+  const cap = capOf(core, sc, day, startRemaining);
   const base = baseQuota(core, sc, day, startRemaining);
 
   // 신규 앞당김 창: 일정의 첫날(공부 시작일과 처음 답한 날 가운데 늦은 날)부터 사흘.
@@ -179,8 +187,8 @@ export function quotaFor(core, scan) {
   const bonus = state.daily[day]?.bonusNew || 0;
   const today = Math.min(base + frontload + bonus, cap, startRemaining);
   const left = Math.max(0, Math.min(today - scan.introduced, scan.unseen.length));
-  // 모의고사 B 날(D-2)부터는 새 문항을 넣지 않는다. 남은 새 문항은 최종 점검 목록에서 다룬다.
-  const tooLate = day > sc.mockA;
+  // 시험이 지나면 새 문항을 넣지 않는다.
+  const tooLate = day > sc.exam;
   const room = cap - Math.max(today, scan.introduced);
   const canAdd = tooLate ? 0 : Math.max(0, Math.min(room, scan.unseen.length - left));
   return {
@@ -447,6 +455,22 @@ export function modeList(core, mode, opts = {}) {
         keysOf((q) => seen(q) && items[q.key].box === 4 && !items[q.key].relearnPending && !attemptedToday(items[q.key], day)),
         core.random,
       );
+    case 'more': {
+      // 더 풀기: 오늘 할 일을 마친 뒤 계속 풀 문항. 오늘 안 푼 문항 가운데 안 본 것 → 자주 틀린 것 → 낮은 단 순, 숙달은 맨 뒤.
+      // 오늘 모두 풀었으면 전체에서 같은 순서로 다시 낸다(12-22 사용자 요청).
+      const rank = (k) => {
+        const it = items[k];
+        if (!it || it.seenCount === 0) return [0, 0, 0];
+        return [it.box === 4 ? 2 : 1, -(it.leech ? 1000 : 0) - it.lapses, it.box];
+      };
+      const all = shuffleArray(core.qs.map((q) => q.key), core.random);
+      const fresh = all.filter((k) => !attemptedToday(items[k], day));
+      return (fresh.length ? fresh : all).sort((a, b) => {
+        const ra = rank(a);
+        const rb = rank(b);
+        return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2];
+      });
+    }
     case 'mockWrong': {
       const mock = opts.mockId ? state.mocks.find((m) => m.id === opts.mockId) : state.mocks.at(-1);
       if (!mock) return [];
@@ -462,7 +486,8 @@ export function modeList(core, mode, opts = {}) {
 }
 
 // 오늘 할 일의 현재 상태. 홈 화면 · 세션 요약 · 달력 표시가 같은 숫자를 쓰게 한 군데서 계산한다.
-//   main  오늘의 주 학습: 평소에는 'today', D-1에는 최종 점검('final'), 당일에는 워밍업('warmup')
+//   main  오늘의 주 학습: 평소와 시험 날에는 'today', D-1에는 최종 점검('final', 안 본 문항 포함).
+//         워밍업은 시험 날 약점 탭에서 고른다(CCSA에서 12-22에 정한 것과 같게, 12-23 사용자 요청)
 export function dayStatus(core) {
   const { state, day } = core;
   const scan = scanDay(core);
@@ -471,26 +496,22 @@ export function dayStatus(core) {
   due.total = due.review + due.new + due.relearn;
   const done = doneToday(core, scan);
   const sc = scheduleOf(state);
-  const isFinal = day === sc.final;
-  const isWarmup = day === sc.exam;
 
   let main;
   let sizes;
-  if (isFinal || isWarmup) {
-    const list = isFinal ? finalListToday(core) : warmupList(core);
+  if (day === sc.final) {
+    const list = finalListToday(core);
     // 오늘 한 번 푼 문항은 끝난 것으로 치고, 그 가운데 '오늘 다시'가 남은 것만 더한다.
     const fresh = remainingToday(core, list).length;
     main = {
-      mode: isFinal ? 'final' : 'warmup',
+      mode: 'final',
       total: list.length,
       remaining: fresh + due.relearn,
       estMinutes: estimateMinutes(state, { review: fresh, new: 0, relearn: due.relearn }),
     };
-    const cap = isWarmup ? WARMUP_MAX : Infinity;
     sizes = SESSION_SIZES.map((size) => {
-      const room = Math.min(size, cap);
-      const carry = Math.min(due.relearn, room);
-      const n = Math.min(room - carry, fresh);
+      const carry = Math.min(due.relearn, size);
+      const n = Math.min(size - carry, fresh);
       return { size, count: carry + n, minutes: estimateMinutes(state, { review: n, new: 0, relearn: carry }) };
     });
   } else {

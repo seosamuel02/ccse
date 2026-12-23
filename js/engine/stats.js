@@ -184,7 +184,7 @@ export function buildProgress(core) {
       onTrack: projected != null && projected <= sc.intakeEnd,
       restDay: quota.restDay, // 오늘이 쉬는 날(오늘 할당 0)
       beforeStart: quota.beforeStart, // 공부 시작 전(오늘 할당 0)
-      noNewToday: quota.today === 0, // 오늘은 새 문항을 넣지 않는 날(쉬는 날 · 시작 전 · D-2 이후 · 남은 새 문항 없음)
+      noNewToday: quota.today === 0, // 오늘은 새 문항을 넣지 않는 날(쉬는 날 · 시작 전 · 시험 뒤 · 남은 새 문항 없음)
       daysLeft, // 마감까지 새 문항을 넣는 날 수(오늘 또는 시작일부터, 쉬는 날 제외)
       avgPerDay, // 남은 새 문항 ÷ daysLeft(올림). 마감이 지났으면 null
     },
